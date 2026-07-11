@@ -103,6 +103,39 @@ make all-tests   # both
 make clean
 ```
 
+## Example
+
+`make example` builds and runs [`examples/demo.sml`](examples/demo.sml), which
+computes a transform, round-trips GeoJSON Point/LineString encodings
+through the quantized arc representation, and dedupes shared arcs (output
+is byte-identical under MLton and Poly/ML):
+
+```
+=== sml-topojson demo ===
+
+-- transform: compute + apply/untransform round-trip --
+  scale=(0.00001500,0.00001500)  translate=(~122.5000,37.7000)
+  (-122.42,37.77) -> quantized (5333.0000,4666.0000) -> back (~122.4200,37.7700)
+
+-- arc delta-encoding round-trip --
+  absolute = [(0.0000,0.0000),(1.0000,1.0000),(3.0000,1.0000),(3.0000,4.0000)]
+  delta    = [(0.0000,0.0000),(1.0000,1.0000),(2.0000,0.0000),(0.0000,3.0000)]
+  restored = [(0.0000,0.0000),(1.0000,1.0000),(3.0000,1.0000),(3.0000,4.0000)]
+
+-- GeoJSON Point round-trip --
+  quantized = (~122419400.0000,37774900.0000)
+  recovered = [~122.4194,37.7749]
+
+-- GeoJSON LineString round-trip (delta-encoded arc) --
+  arc points = 3
+  recovered  = [[~122.4200,37.7700],[~122.4100,37.7800],[~122.4000,37.7600]]
+
+-- shared-arc dedup (extractArcs / reconstruct) --
+  input lines  = 3,  distinct arcs = 2
+  indices      = [[0];[1];[0]]
+  reconstruct matches originals = true
+```
+
 ## Project layout
 
 ```
