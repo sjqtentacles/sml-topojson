@@ -79,7 +79,8 @@ that names no arc raises `TopoJson (ArcIndexOutOfRange i)`.
 
 GeoJSON positions may carry elements after `[lon, lat]` (such as altitude);
 they are ignored. A position with fewer than two elements raises
-`TopoJson (BadPosition n)`. Arcs are delta-encoded only when the topology has a
+`TopoJson (BadPosition n)`, except that `fromGeoJsonPoint []` (a GeoJSON Point
+with empty coordinates) gives an empty topology, as an empty line does. Arcs are delta-encoded only when the topology has a
 `transform`; with `transform = NONE` they hold absolute points.
 
 ## Scope and limitations

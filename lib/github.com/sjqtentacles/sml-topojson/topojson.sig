@@ -44,7 +44,8 @@ sig
      the from* functions ignore them.  A position with fewer than two elements
      raises TopoJson (BadPosition n). *)
 
-  (* Build a single-point topology from a GeoJSON [lon,lat]. *)
+  (* Build a single-point topology from a GeoJSON [lon,lat].  Empty coordinates
+     (RFC 7946's null-like geometry) give an empty topology. *)
   val fromGeoJsonPoint : real list -> topo
   (* Recover a real [lon,lat] from a quantized point under the topo transform. *)
   val toGeoJsonPoint   : topo -> (real * real) -> real list

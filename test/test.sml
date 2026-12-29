@@ -119,7 +119,8 @@ fun run () = let
              (sameTopo (T.fromGeoJsonPolygon 10 [[[0.0,0.0],[1.0,1.0],[0.0,0.0]]],
                         T.fromGeoJsonPolygon 10 [[[0.0,0.0,5.0],[1.0,1.0],[0.0,0.0,5.0]]]))
   val () = check "point: 1 element" (raisesError (T.BadPosition 1) (fn () => T.fromGeoJsonPoint [1.0]))
-  val () = check "point: 0 elements" (raisesError (T.BadPosition 0) (fn () => T.fromGeoJsonPoint []))
+  val () = check "empty point is still an empty topology"
+             (sameTopo ({transform = NONE, arcs = []}, T.fromGeoJsonPoint []))
   val () = check "line: 1 element"
              (raisesError (T.BadPosition 1) (fn () => T.fromGeoJsonLine 10 [[0.0,0.0],[1.0]]))
   val () = check "polygon: 0 elements"
@@ -154,6 +155,12 @@ fun run () = let
   val () = rebuilds "no indices, no points" ([], [])
   val () = check "an empty arc does not swallow a point"
              (eqArcs ([a0], T.reconstruct ([[],a0], [[0,1]])))
+  (* Linear in the output: 5000 arcs of 20 points each, one after the other. *)
+  val many = List.tabulate (5000, fn i =>
+               List.tabulate (20, fn j => (Real.fromInt (19 * i + j), 0.0)))
+  val () = check "a line of many arcs"
+             (eqArcs ([List.tabulate (95001, fn k => (Real.fromInt k, 0.0))],
+                      T.reconstruct (many, [List.tabulate (5000, fn i => i)])))
   fun badIndex name (i, arcs) =
     check name (raisesError (T.ArcIndexOutOfRange i) (fn () => T.reconstruct (arcs, [[i]])))
   val () = badIndex "index 0 of no arcs" (0, [])

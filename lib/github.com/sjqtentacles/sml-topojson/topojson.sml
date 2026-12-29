@@ -56,12 +56,13 @@ struct
 
   (* ---- single-point helpers (legacy) ---- *)
 
-  fun fromGeoJsonPoint p =
-    let val (lon, lat) = toXY p
-    in
-      { transform = SOME { scale = (step, step), translate = (0.0, 0.0) }
-      , arcs = [[(quantize lon, quantize lat)]] }
-    end
+  fun fromGeoJsonPoint [] = { transform = NONE, arcs = [] }
+    | fromGeoJsonPoint p =
+        let val (lon, lat) = toXY p
+        in
+          { transform = SOME { scale = (step, step), translate = (0.0, 0.0) }
+          , arcs = [[(quantize lon, quantize lat)]] }
+        end
 
   fun toGeoJsonPoint ({ transform, ... } : topo) (qx, qy) =
     case transform of
@@ -158,11 +159,12 @@ struct
       fun arcAt i =
         (if i < 0 then List.rev (List.nth (arcs, ~(i + 1))) else List.nth (arcs, i))
         handle Subscript => raise TopoJson (ArcIndexOutOfRange i)
-      (* Each arc starts at the point where the line so far ends. *)
-      fun join ([], line) = line
-        | join (arc, []) = arc
-        | join (_ :: tl, line) = line @ tl
+      (* Each arc starts at the point where the previous one ends. *)
+      fun stitch arcs =
+        case List.filter (not o List.null) arcs of
+            [] => []
+          | first :: rest => List.concat (first :: List.map List.tl rest)
     in
-      List.map (List.foldl (fn (i, line) => join (arcAt i, line)) []) indices
+      List.map (stitch o List.map arcAt) indices
     end
 end
