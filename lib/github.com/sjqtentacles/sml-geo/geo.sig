@@ -36,7 +36,7 @@
    A `feature` is `{geometry, properties, id}`: an optional geometry, a JSON
    value for properties (an object, or `JNull` per section 3.2), and an
    optional identifier (string or number, represented here as `string option`
-   after stringification). A `FeatureCollection` is a list of features.
+   after stringification; a negative number keeps its JSON `-` sign). A `FeatureCollection` is a list of features.
 
    The top-level `t` is the union of a bare geometry, a feature, or a
    feature collection, matching the three valid GeoJSON top-level types.
@@ -55,7 +55,7 @@
    `GeoJsonSerializer.toJson` produces a `Json.json` value in the canonical
    member order of RFC 7946: `type` first, then `coordinates` (or
    `geometries` for a collection), then `properties`/`geometry`/`features`
-   for features and collections.
+   for features and collections, and a feature's `id` last.
 
    Bounding box
    ------------
@@ -107,6 +107,12 @@ sig
 
   (* Compute the bounding box of a geometry as
      `(minLon, minLat, maxLon, maxLat)`. For a `GeometryCollection`, the
-     box is the union of the members' boxes. *)
+     box is the union of the members' boxes. Raises `Fail` when there is no
+     box: the geometry has no positions (the parser accepts
+     `{"type":"MultiPoint","coordinates":[]}`), or a position has fewer than
+     two coordinates. *)
   val bbox : geometry -> real * real * real * real
+
+  (* Total form of `bbox`: `NONE` where `bbox` raises. *)
+  val bboxOpt : geometry -> (real * real * real * real) option
 end
