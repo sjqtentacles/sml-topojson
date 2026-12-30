@@ -18,6 +18,9 @@ type point     = real * real
 type transform = { scale : real * real, translate : real * real }
 type topo      = { transform : transform option, arcs : (real * real) list list }
 
+datatype error = BadPosition of int | ArcIndexOutOfRange of int
+exception TopoJson of error
+
 (* transforms: q -> real and real -> q *)
 val applyTransform   : transform -> (real * real) -> point
 val untransform      : transform -> point -> (real * real)
@@ -69,6 +72,16 @@ val (arcs, idx) = TopoJson.extractArcs [shared, other, shared]
 (* arcs has 2 entries; idx = [[0],[1],[0]] — line 0 and 2 share arc 0 *)
 val lines = TopoJson.reconstruct (arcs, idx)
 ```
+
+In `reconstruct`, a negative index `i` refers to arc `~i - 1` reversed, and
+when a line joins several arcs the shared joint point is kept once. An index
+that names no arc raises `TopoJson (ArcIndexOutOfRange i)`.
+
+GeoJSON positions may carry elements after `[lon, lat]` (such as altitude);
+they are ignored. A position with fewer than two elements raises
+`TopoJson (BadPosition n)`, except that `fromGeoJsonPoint []` (a GeoJSON Point
+with empty coordinates) gives an empty topology, as an empty line does. Arcs are delta-encoded only when the topology has a
+`transform`; with `transform = NONE` they hold absolute points.
 
 ## Scope and limitations
 

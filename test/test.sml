@@ -95,4 +95,77 @@ fun run () = let
              (ListPair.all (fn ((a,b),(c,d)) => Real.==(a,c) andalso Real.==(b,d))
                            (List.nth (rebuilt, 2), shared))
 
+  (* ---- positions with altitude / too few elements ---- *)
+  val () = section "GeoJSON positions: extra and missing elements"
+  fun eqPt ((a,b),(c,d)) = Real.==(a,c) andalso Real.==(b,d)
+  fun eqPts (xs, ys) = List.length xs = List.length ys andalso ListPair.all eqPt (xs, ys)
+  fun eqArcs (xs, ys) = List.length xs = List.length ys andalso ListPair.all eqPts (xs, ys)
+  fun eqPos (xs, ys) = List.length xs = List.length ys andalso ListPair.all Real.== (xs, ys)
+  fun eqLine (xs, ys) = List.length xs = List.length ys andalso ListPair.all eqPos (xs, ys)
+  fun sameTopo ({transform = t1, arcs = a1} : T.topo, {transform = t2, arcs = a2} : T.topo) =
+    (case (t1, t2) of
+         (NONE, NONE) => true
+       | (SOME t1, SOME t2) => eqPt (#scale t1, #scale t2)
+                               andalso eqPt (#translate t1, #translate t2)
+       | _ => false)
+    andalso eqArcs (a1, a2)
+  fun raisesError e thunk = (ignore (thunk ()); false) handle T.TopoJson e' => e' = e | _ => false
+  val () = check "point ignores altitude"
+             (sameTopo (T.fromGeoJsonPoint [1.0,2.0], T.fromGeoJsonPoint [1.0,2.0,3.0]))
+  val () = check "line ignores altitude"
+             (sameTopo (T.fromGeoJsonLine 10 [[0.0,0.0],[1.0,1.0]],
+                        T.fromGeoJsonLine 10 [[0.0,0.0,5.0],[1.0,1.0,5.0,6.0]]))
+  val () = check "polygon ignores altitude"
+             (sameTopo (T.fromGeoJsonPolygon 10 [[[0.0,0.0],[1.0,1.0],[0.0,0.0]]],
+                        T.fromGeoJsonPolygon 10 [[[0.0,0.0,5.0],[1.0,1.0],[0.0,0.0,5.0]]]))
+  val () = check "point: 1 element" (raisesError (T.BadPosition 1) (fn () => T.fromGeoJsonPoint [1.0]))
+  val () = check "empty point is still an empty topology"
+             (sameTopo ({transform = NONE, arcs = []}, T.fromGeoJsonPoint []))
+  val () = check "line: 1 element"
+             (raisesError (T.BadPosition 1) (fn () => T.fromGeoJsonLine 10 [[0.0,0.0],[1.0]]))
+  val () = check "polygon: 0 elements"
+             (raisesError (T.BadPosition 0) (fn () => T.fromGeoJsonPolygon 10 [[[0.0,0.0],[]]]))
+  val () = check "empty line is still an empty topology"
+             (sameTopo ({transform = NONE, arcs = []}, T.fromGeoJsonLine 10 []))
+  val () = check "polygon of empty rings is still an empty topology"
+             (sameTopo ({transform = NONE, arcs = []}, T.fromGeoJsonPolygon 10 [[],[]]))
+
+  (* ---- arcs are absolute when there is no transform ---- *)
+  val () = section "transform = NONE: arcs are absolute"
+  val plain = {transform = NONE, arcs = [[(1.0,1.0),(2.0,2.0)],[(5.0,5.0),(4.0,6.0)]]}
+  val () = check "toGeoJsonLine does not delta-decode"
+             (eqLine ([[1.0,1.0],[2.0,2.0]], T.toGeoJsonLine plain))
+  val dplain = T.toGeoJsonPolygon plain
+  val () = checkInt "toGeoJsonPolygon keeps both rings" (2, List.length dplain)
+  val () = check "toGeoJsonPolygon does not delta-decode"
+             (ListPair.all eqLine ([[[1.0,1.0],[2.0,2.0]],[[5.0,5.0],[4.0,6.0]]], dplain))
+
+  (* ---- reconstruct: arc references ---- *)
+  val () = section "reconstruct: reversed, joined and bad arc indices"
+  val a0 = [(0.0,0.0),(1.0,1.0)]
+  val a1 = [(1.0,1.0),(2.0,2.0)]
+  val a2 = [(3.0,3.0),(2.0,2.0)]
+  fun rebuilds name (expected, idxs) =
+    check name (eqArcs ([expected], T.reconstruct ([a0,a1,a2], [idxs])))
+  val () = rebuilds "~1 is arc 0 reversed" (List.rev a0, [~1])
+  val () = rebuilds "~3 is arc 2 reversed" (List.rev a2, [~3])
+  val () = rebuilds "joint point appears once" ([(0.0,0.0),(1.0,1.0),(2.0,2.0)], [0,1])
+  val () = rebuilds "joining with a reversed arc"
+             ([(0.0,0.0),(1.0,1.0),(2.0,2.0),(3.0,3.0)], [0,1,~3])
+  val () = rebuilds "no indices, no points" ([], [])
+  val () = check "an empty arc does not swallow a point"
+             (eqArcs ([a0], T.reconstruct ([[],a0], [[0,1]])))
+  (* Linear in the output: 5000 arcs of 20 points each, one after the other. *)
+  val many = List.tabulate (5000, fn i =>
+               List.tabulate (20, fn j => (Real.fromInt (19 * i + j), 0.0)))
+  val () = check "a line of many arcs"
+             (eqArcs ([List.tabulate (95001, fn k => (Real.fromInt k, 0.0))],
+                      T.reconstruct (many, [List.tabulate (5000, fn i => i)])))
+  fun badIndex name (i, arcs) =
+    check name (raisesError (T.ArcIndexOutOfRange i) (fn () => T.reconstruct (arcs, [[i]])))
+  val () = badIndex "index 0 of no arcs" (0, [])
+  val () = badIndex "index past the end" (3, [a0,a1,a2])
+  val () = badIndex "reversed index past the end" (~4, [a0,a1,a2])
+  val () = badIndex "least 32-bit index" (~2147483648, [a0])
+
 in Harness.run () end end
